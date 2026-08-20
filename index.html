@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Flashcard Vocabulary</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ===== Screen: chon muc do ===== -->
+  <section id="screen-levels" class="screen">
+    <div class="top-bar">
+      <button id="btn-open-stats" class="icon-btn" title="Thống kê">📊</button>
+      <button id="btn-open-settings" class="icon-btn" title="Cài đặt">⚙️</button>
+    </div>
+    <header class="app-header">
+      <div class="app-logo">🧠</div>
+      <h1>Flashcard Từ Vựng</h1>
+      <p class="subtitle">Chọn mức độ để bắt đầu ôn tập</p>
+    </header>
+    <div id="daily-banner" class="daily-banner"></div>
+
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="level">Theo mức độ</button>
+      <button class="tab-btn" data-tab="topic">Theo chủ đề</button>
+    </div>
+
+    <div id="level-cards" class="level-cards"></div>
+    <div id="topic-cards" class="level-cards hidden"></div>
+
+    <footer class="app-footer">
+      <p>© 2026 Flashcard Từ Vựng · Tạo bởi <strong>Huy Cường</strong> ·
+        <a href="mailto:huycuongytam@gmail.com">huycuongytam@gmail.com</a></p>
+    </footer>
+  </section>
+
+  <!-- ===== Screen: chon che do hoc ===== -->
+  <section id="screen-mode-select" class="screen hidden">
+    <header class="study-header">
+      <button class="btn-back" id="btn-back-from-mode-select">&larr; Quay lại</button>
+    </header>
+    <h2 id="mode-select-title" class="mode-select-title"></h2>
+    <p class="mode-select-sub">Chọn cách bạn muốn ôn tập</p>
+    <div class="mode-grid">
+      <button class="mode-option" data-mode="flashcard">
+        <span class="mode-icon">🃏</span>
+        <span>Lật thẻ</span>
+      </button>
+      <button class="mode-option" data-mode="typing">
+        <span class="mode-icon">⌨️</span>
+        <span>Gõ nghĩa</span>
+      </button>
+      <button class="mode-option" data-mode="listening">
+        <span class="mode-icon">🎧</span>
+        <span>Nghe & chọn</span>
+      </button>
+      <button class="mode-option" data-mode="matching">
+        <span class="mode-icon">🧩</span>
+        <span>Nối từ</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ===== Screen: hoc (flashcard / typing / listening) ===== -->
+  <section id="screen-study" class="screen hidden">
+    <header class="study-header">
+      <button class="btn-back" id="btn-back-from-study">&larr; Quay lại</button>
+      <div class="progress-wrap">
+        <div class="progress-bar"><div id="study-progress-fill" class="progress-fill"></div></div>
+        <span id="study-progress-text" class="progress-text"></span>
+      </div>
+    </header>
+
+    <p id="round-label" class="round-label"></p>
+
+    <!-- Panel: flashcard -->
+    <div id="panel-flashcard" class="mode-panel">
+      <div class="card-stage">
+        <div id="flashcard" class="flashcard">
+          <div class="flashcard-inner">
+            <div class="flashcard-face flashcard-front">
+              <button id="btn-speak-front" class="btn-speak" title="Nghe phát âm">🔊</button>
+              <span id="card-front-word" class="card-word"></span>
+              <span class="tap-hint">(Chạm để xem nghĩa)</span>
+            </div>
+            <div class="flashcard-face flashcard-back">
+              <button id="btn-speak-back" class="btn-speak btn-speak-dark" title="Nghe phát âm">🔊</button>
+              <span id="card-back-meaning" class="card-meaning"></span>
+              <span id="card-back-example" class="card-example"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="study-actions">
+        <button id="btn-unknown" class="btn btn-unknown">✗ Chưa nhớ</button>
+        <button id="btn-known" class="btn btn-known">✓ Đã nhớ</button>
+      </div>
+    </div>
+
+    <!-- Panel: go nghia -->
+    <div id="panel-typing" class="mode-panel hidden">
+      <div class="typing-box">
+        <button id="btn-speak-typing" class="btn-speak btn-speak-inline" title="Nghe phát âm">🔊</button>
+        <h2 id="typing-word" class="quiz-word"></h2>
+        <p class="typing-instruction">Gõ nghĩa tiếng Việt của từ này:</p>
+        <input id="typing-input" type="text" class="typing-input" placeholder="Nhập nghĩa tiếng Việt..." autocomplete="off" />
+        <div id="typing-feedback" class="typing-feedback hidden"></div>
+        <div class="typing-actions">
+          <button id="btn-typing-check" class="btn btn-primary">Kiểm tra</button>
+          <button id="btn-typing-next" class="btn btn-primary hidden">Tiếp tục</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel: nghe & chon -->
+    <div id="panel-listening" class="mode-panel hidden">
+      <div class="listening-box">
+        <button id="btn-speak-listening" class="btn-speak-big">🔊 Nghe lại</button>
+        <p class="listening-instruction">Nghe và chọn từ đúng:</p>
+        <div id="listening-options" class="quiz-options"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Screen: noi tu - nghia ===== -->
+  <section id="screen-matching" class="screen hidden">
+    <header class="study-header">
+      <button class="btn-back" id="btn-back-from-matching">&larr; Quay lại</button>
+      <div class="progress-wrap">
+        <div class="progress-bar"><div id="matching-progress-fill" class="progress-fill"></div></div>
+        <span id="matching-progress-text" class="progress-text"></span>
+      </div>
+    </header>
+    <p id="matching-label" class="round-label"></p>
+    <div class="matching-grid">
+      <div id="matching-col-en" class="matching-col"></div>
+      <div id="matching-col-vi" class="matching-col"></div>
+    </div>
+  </section>
+
+  <!-- ===== Screen: thong ke hoc tap ===== -->
+  <section id="screen-stats" class="screen hidden">
+    <header class="study-header">
+      <button class="btn-back" id="btn-back-from-stats">&larr; Quay lại</button>
+    </header>
+    <h2 class="mode-select-title">Thống kê học tập</h2>
+    <div class="stats-grid">
+      <div class="stat-tile">
+        <span id="stat-streak" class="stat-value">0</span>
+        <span class="stat-label">ngày liên tiếp</span>
+      </div>
+      <div class="stat-tile">
+        <span id="stat-mastered" class="stat-value">0</span>
+        <span class="stat-label">từ đã thuộc lâu dài</span>
+      </div>
+      <div class="stat-tile">
+        <span id="stat-started" class="stat-value">0</span>
+        <span class="stat-label">từ đã học qua</span>
+      </div>
+    </div>
+    <h3 class="stats-subtitle">Lịch sử kiểm tra gần đây</h3>
+    <div id="stats-history-list" class="stats-history-list"></div>
+  </section>
+
+  <!-- ===== Screen: cai dat ===== -->
+  <section id="screen-settings" class="screen hidden">
+    <header class="study-header">
+      <button class="btn-back" id="btn-back-from-settings">&larr; Quay lại</button>
+    </header>
+    <h2 class="mode-select-title">Cài đặt</h2>
+
+    <div class="settings-block">
+      <h3 class="settings-block-title">Giới hạn từ mới mỗi ngày</h3>
+      <p class="settings-hint">
+        Học quá nhiều từ mới trong 1 ngày làm tăng nguy cơ quên và gây quá tải trí nhớ.
+        Giới hạn này chỉ áp dụng cho từ MỚI — từ cần ôn tập (đã học trước đó) luôn
+        được hiển thị đầy đủ, không bao giờ bị giới hạn.
+      </p>
+      <label class="settings-label" for="new-cap-range">Số từ mới tối đa/ngày: <span id="new-cap-value">15</span> từ</label>
+      <input type="range" id="new-cap-range" min="5" max="50" step="5" value="15" />
+    </div>
+
+    <div class="settings-block">
+      <h3 class="settings-block-title">Giao diện</h3>
+      <button id="btn-toggle-theme" class="btn btn-secondary">🌙 Chuyển chế độ tối / sáng</button>
+    </div>
+
+    <div class="settings-block">
+      <h3 class="settings-block-title">Giọng đọc</h3>
+      <label class="settings-label" for="voice-select">Giọng đọc</label>
+      <select id="voice-select" class="settings-select"></select>
+      <label class="settings-label" for="rate-range">Tốc độ đọc: <span id="rate-value">0.9</span>x</label>
+      <input type="range" id="rate-range" min="0.6" max="1.3" step="0.05" value="0.9" />
+    </div>
+
+    <div class="settings-block">
+      <h3 class="settings-block-title">Sao lưu tiến trình</h3>
+      <div class="settings-actions">
+        <button id="btn-export" class="btn btn-primary">💾 Xuất file sao lưu</button>
+        <button id="btn-import" class="btn btn-secondary">📂 Khôi phục từ file</button>
+        <input type="file" id="import-file" accept="application/json" class="hidden" />
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Screen: hoan thanh vong on ===== -->
+  <section id="screen-round-done" class="screen hidden">
+    <div class="result-box">
+      <h2>🎉 Hoàn thành vòng ôn tập!</h2>
+      <p id="round-done-summary" class="result-summary"></p>
+      <div class="result-actions">
+        <button id="btn-start-quiz" class="btn btn-primary">Làm bài kiểm tra</button>
+        <button id="btn-round-done-back" class="btn btn-secondary">Về trang chọn mức</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Screen: kiem tra (quiz) ===== -->
+  <section id="screen-quiz" class="screen hidden">
+    <header class="study-header">
+      <button class="btn-back" id="btn-back-from-quiz">&larr; Thoát kiểm tra</button>
+      <div class="progress-wrap">
+        <div class="progress-bar"><div id="quiz-progress-fill" class="progress-fill"></div></div>
+        <span id="quiz-progress-text" class="progress-text"></span>
+      </div>
+    </header>
+
+    <div class="quiz-question-box">
+      <p class="quiz-instruction">Từ này có nghĩa là gì?</p>
+      <h2 id="quiz-word" class="quiz-word"></h2>
+      <button id="btn-speak-quiz" class="btn-speak btn-speak-inline" title="Nghe phát âm">🔊</button>
+    </div>
+
+    <div id="quiz-options" class="quiz-options"></div>
+  </section>
+
+  <!-- ===== Screen: ket qua kiem tra ===== -->
+  <section id="screen-quiz-result" class="screen hidden">
+    <div class="result-box">
+      <h2>Kết quả kiểm tra</h2>
+      <p id="quiz-score" class="quiz-score"></p>
+      <div id="quiz-wrong-list" class="quiz-wrong-list"></div>
+      <div class="result-actions">
+        <button id="btn-review-wrong" class="btn btn-primary">Ôn lại từ sai</button>
+        <button id="btn-retake-quiz" class="btn btn-secondary">Làm lại bài kiểm tra</button>
+        <button id="btn-quiz-result-back" class="btn btn-secondary">Về trang chọn mức</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
