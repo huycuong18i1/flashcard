@@ -7,5 +7,5 @@
 // chi khong co dang nhap/dong bo - moi thu van luu trong localStorage.
 // ============================================================
 
-const SUPABASE_URL = "YOUR_SUPABASE_URL";
-const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+const SUPABASE_URL = "sb_publishable_lrJreJg69YB7LxLgo81EOw_wobjQO_2";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InljeWljaGRja3Fmb21iZmtxZ2NpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODczMTM1ODIsImV4cCI6MjEwMjg4OTU4Mn0.Vtn5aC2mhgQkKR8eT1C1yu90INAavlWmYr4LADMNPKc";
