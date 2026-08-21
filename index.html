@@ -13,6 +13,8 @@
   <!-- ===== Screen: chon muc do ===== -->
   <section id="screen-levels" class="screen">
     <div class="top-bar">
+      <button id="btn-open-admin" class="icon-btn hidden" title="Admin Dashboard">🛠️</button>
+      <button id="btn-open-auth" class="icon-btn" title="Tài khoản">👤</button>
       <button id="btn-open-stats" class="icon-btn" title="Thống kê">📊</button>
       <button id="btn-open-settings" class="icon-btn" title="Cài đặt">⚙️</button>
     </div>
@@ -21,6 +23,7 @@
       <h1>Flashcard Từ Vựng</h1>
       <p class="subtitle">Chọn mức độ để bắt đầu ôn tập</p>
     </header>
+    <div id="streak-hero" class="streak-hero"></div>
     <div id="daily-banner" class="daily-banner"></div>
 
     <div class="tab-bar">
@@ -141,6 +144,123 @@
     </div>
   </section>
 
+  <!-- ===== Screen: tai khoan (dang nhap / dang ky) ===== -->
+  <section id="screen-auth" class="screen hidden">
+    <header class="study-header">
+      <button class="btn-back" id="btn-back-from-auth">&larr; Quay lại</button>
+    </header>
+    <h2 class="mode-select-title">Tài khoản</h2>
+
+    <div id="auth-not-configured" class="settings-block hidden">
+      <p class="settings-hint">
+        Tính năng đăng nhập chưa được bật cho bản chạy này (chưa cấu hình
+        Supabase trong <code>supabase-config.js</code>). Tiến trình vẫn được
+        lưu bình thường trên trình duyệt này.
+      </p>
+    </div>
+
+    <div id="auth-logged-out" class="hidden">
+      <div class="settings-block">
+        <div class="auth-tabs">
+          <button class="auth-tab-btn active" data-auth-tab="login">Đăng nhập</button>
+          <button class="auth-tab-btn" data-auth-tab="register">Đăng ký</button>
+        </div>
+
+        <form id="auth-form">
+          <label class="settings-label" for="auth-email">Email</label>
+          <input type="email" id="auth-email" class="settings-select" placeholder="ban@email.com" required autocomplete="email" />
+          <label class="settings-label" for="auth-password">Mật khẩu</label>
+          <input type="password" id="auth-password" class="settings-select" placeholder="Tối thiểu 6 ký tự" required autocomplete="current-password" minlength="6" />
+          <p id="auth-error" class="auth-error hidden"></p>
+          <p id="auth-notice" class="auth-notice hidden"></p>
+          <button type="submit" id="auth-submit-btn" class="btn btn-primary auth-submit">Đăng nhập</button>
+        </form>
+
+        <div class="auth-divider"><span>hoặc</span></div>
+        <button id="btn-google-login" class="btn btn-secondary auth-google-btn">🔵 Đăng nhập bằng Google</button>
+      </div>
+    </div>
+
+    <div id="auth-logged-in" class="hidden">
+      <div class="settings-block">
+        <p class="settings-hint">Đã đăng nhập với</p>
+        <p class="auth-email-display" id="auth-current-email"></p>
+        <p id="auth-sync-status" class="settings-hint"></p>
+        <button id="btn-logout" class="btn btn-secondary">Đăng xuất</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Screen: admin dashboard (chi hien voi tai khoan admin) ===== -->
+  <section id="screen-admin" class="screen hidden">
+    <header class="study-header">
+      <button class="btn-back" id="btn-back-from-admin">&larr; Quay lại</button>
+      <button id="btn-refresh-admin" class="icon-btn" title="Làm mới">🔄</button>
+    </header>
+    <h2 class="mode-select-title">🛠️ Admin Dashboard</h2>
+    <p class="settings-hint" style="text-align:center;">
+      Số liệu tổng hợp toàn bộ user đã đăng nhập &amp; đồng bộ (không tính
+      người dùng chỉ học offline chưa từng đăng nhập).
+    </p>
+
+    <div id="admin-loading" class="settings-hint" style="text-align:center;">Đang tải số liệu…</div>
+    <div id="admin-error" class="auth-error hidden" style="text-align:center;"></div>
+
+    <div id="admin-content" class="hidden">
+      <h3 class="stats-subtitle">Người dùng</h3>
+      <div class="stats-grid">
+        <div class="stat-tile">
+          <span id="admin-total-users" class="stat-value">0</span>
+          <span class="stat-label">tổng tài khoản</span>
+        </div>
+        <div class="stat-tile">
+          <span id="admin-new-7d" class="stat-value">0</span>
+          <span class="stat-label">mới trong 7 ngày</span>
+        </div>
+        <div class="stat-tile">
+          <span id="admin-new-30d" class="stat-value">0</span>
+          <span class="stat-label">mới trong 30 ngày</span>
+        </div>
+      </div>
+
+      <h3 class="stats-subtitle">Mức độ hoạt động (dựa trên lần đồng bộ gần nhất)</h3>
+      <div class="stats-grid">
+        <div class="stat-tile">
+          <span id="admin-active-today" class="stat-value">0</span>
+          <span class="stat-label">hoạt động hôm nay</span>
+        </div>
+        <div class="stat-tile">
+          <span id="admin-active-7d" class="stat-value">0</span>
+          <span class="stat-label">hoạt động 7 ngày</span>
+        </div>
+        <div class="stat-tile">
+          <span id="admin-active-30d" class="stat-value">0</span>
+          <span class="stat-label">hoạt động 30 ngày</span>
+        </div>
+      </div>
+
+      <h3 class="stats-subtitle">Học tập &amp; kiểm tra</h3>
+      <div class="stats-grid">
+        <div class="stat-tile">
+          <span id="admin-avg-words" class="stat-value">0</span>
+          <span class="stat-label">từ TB/người</span>
+        </div>
+        <div class="stat-tile">
+          <span id="admin-max-words" class="stat-value">0</span>
+          <span class="stat-label">từ nhiều nhất</span>
+        </div>
+        <div class="stat-tile">
+          <span id="admin-total-quizzes" class="stat-value">0</span>
+          <span class="stat-label">bài kiểm tra đã làm</span>
+        </div>
+        <div class="stat-tile">
+          <span id="admin-avg-score" class="stat-value">0%</span>
+          <span class="stat-label">điểm TB bài kiểm tra</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ===== Screen: thong ke hoc tap ===== -->
   <section id="screen-stats" class="screen hidden">
     <header class="study-header">
@@ -161,6 +281,9 @@
         <span class="stat-label">từ đã học qua</span>
       </div>
     </div>
+    <h3 class="stats-subtitle">🏆 Thành tích</h3>
+    <div id="achievements-grid" class="achievements-grid"></div>
+
     <h3 class="stats-subtitle">Lịch sử kiểm tra gần đây</h3>
     <div id="stats-history-list" class="stats-history-list"></div>
   </section>
@@ -212,7 +335,7 @@
       <h2>🎉 Hoàn thành vòng ôn tập!</h2>
       <p id="round-done-summary" class="result-summary"></p>
       <div class="result-actions">
-        <button id="btn-start-quiz" class="btn btn-primary">Làm bài kiểm tra</button>
+        <button id="btn-start-quiz" class="btn btn-primary">🧠 Kiểm tra trí nhớ</button>
         <button id="btn-round-done-back" class="btn btn-secondary">Về trang chọn mức</button>
       </div>
     </div>
@@ -251,8 +374,12 @@
     </div>
   </section>
 
+  <div id="achievement-toast-container" class="achievement-toast-container"></div>
+
 </div>
 
+<script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="supabase-config.js"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>
 </body>

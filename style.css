@@ -182,6 +182,7 @@ body {
 .study-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
   margin-bottom: 8px;
 }
@@ -295,6 +296,13 @@ body {
   position: static;
   margin: 10px auto 0;
 }
+
+/* Nhap nhay khi bam nghe lai kich hoat che do doc cham (lan bam thu 2) */
+@keyframes speakSlowPulse {
+  0% { box-shadow: 0 0 0 0 rgba(79, 109, 245, 0.55); }
+  100% { box-shadow: 0 0 0 12px rgba(79, 109, 245, 0); }
+}
+.speak-slow-flash { animation: speakSlowPulse 0.9s ease; }
 
 /* ---------- Study actions ---------- */
 .study-actions {
@@ -584,6 +592,162 @@ input[type="range"] { width: 100%; }
   margin-bottom: 8px;
 }
 .daily-banner-row strong { color: var(--primary); }
+.daily-review-btn { width: 100%; margin-top: 10px; }
+
+/* ---------- Streak hero ---------- */
+.streak-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-radius: 16px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  color: #fff;
+  background: linear-gradient(135deg, #64748b, #475569);
+  box-shadow: var(--shadow);
+  transition: background .3s ease, transform .3s ease;
+}
+.streak-hero-icon { font-size: 32px; line-height: 1; flex-shrink: 0; }
+.streak-hero-text { display: flex; flex-direction: column; gap: 2px; }
+.streak-hero-text strong { font-size: 16px; }
+.streak-hero-text span { font-size: 13px; opacity: .92; }
+
+.streak-hero.streak-hero-active {
+  background: linear-gradient(135deg, #22a06b, #16a34a);
+  box-shadow: 0 10px 24px rgba(34, 160, 107, 0.35);
+}
+.streak-hero.streak-hero-warning {
+  background: linear-gradient(135deg, #ff9a44, #ff5e62);
+  box-shadow: 0 10px 24px rgba(255, 94, 98, 0.35);
+  animation: streakPulse 1.8s ease-in-out infinite;
+}
+@keyframes streakPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.015); }
+}
+
+/* ---------- Achievement toast ---------- */
+.achievement-toast-container {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 999;
+  width: min(340px, calc(100% - 40px));
+  pointer-events: none;
+}
+.achievement-toast {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: var(--shadow-lift);
+  animation: achievementToastIn .3s ease;
+}
+.achievement-toast-icon { font-size: 26px; flex-shrink: 0; }
+.achievement-toast strong { display: block; font-size: 13px; color: var(--primary); }
+.achievement-toast span { font-size: 13px; color: var(--text); }
+.achievement-toast-out { animation: achievementToastOut .4s ease forwards; }
+@keyframes achievementToastIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes achievementToastOut {
+  to { opacity: 0; transform: translateY(20px); }
+}
+
+/* ---------- Achievements grid (Thong ke screen) ---------- */
+.achievements-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.achievement-badge {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  transition: opacity .2s ease, filter .2s ease;
+}
+.achievement-badge-icon { font-size: 26px; }
+.achievement-badge-label { font-size: 11px; color: var(--muted); }
+.achievement-badge.locked { opacity: .35; filter: grayscale(1); }
+
+/* ---------- Auth (dang nhap / dang ky) ---------- */
+.auth-tabs {
+  display: flex;
+  gap: 6px;
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 16px;
+}
+.auth-tab-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.auth-tab-btn.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow); }
+
+#auth-form input {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+#auth-form input:focus { outline: none; border-color: var(--primary); }
+
+.auth-error {
+  color: var(--red);
+  font-size: 13px;
+  margin: 10px 0 0;
+}
+.auth-notice {
+  color: var(--green);
+  font-size: 13px;
+  margin: 10px 0 0;
+}
+.auth-submit { width: 100%; margin-top: 16px; }
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.auth-divider::before, .auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.auth-google-btn { width: 100%; }
+.auth-email-display { font-weight: 700; margin: 4px 0 12px; }
 
 /* ---------- Footer ---------- */
 .app-footer {

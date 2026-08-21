@@ -29,6 +29,7 @@ function loadProgress() {
       parsed.activityDates = parsed.activityDates || [];
       parsed.dailyNewCap = parsed.dailyNewCap || DEFAULT_DAILY_NEW_CAP;
       parsed.dailyNew = parsed.dailyNew || { date: todayISO(), count: 0 };
+      parsed.unlockedAchievements = parsed.unlockedAchievements || [];
       return parsed;
     }
   } catch (e) {
@@ -40,11 +41,13 @@ function loadProgress() {
     activityDates: [],
     dailyNewCap: DEFAULT_DAILY_NEW_CAP,
     dailyNew: { date: todayISO(), count: 0 },
+    unlockedAchievements: [],
   };
 }
 
 function saveProgress(progress) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  scheduleCloudSync();
 }
 
 // ---------- Ngay thang (SRS) ----------
@@ -137,6 +140,96 @@ function computeStreak(progress) {
   return streak;
 }
 
+function hasActivityToday(progress) {
+  return (progress.activityDates || []).includes(todayISO());
+}
+
+// ============================================================
+// THANH TICH (gamification) - danh sach co dinh, moi thanh tich co
+// dieu kien "check" rieng dua tren progress + snapshot thong ke.
+// ============================================================
+
+const ACHIEVEMENTS = [
+  { id: "words_10", icon: "🌱", label: "10 từ đầu tiên", check: (s) => s.totalStarted >= 10 },
+  { id: "words_50", icon: "🌿", label: "50 từ đã học", check: (s) => s.totalStarted >= 50 },
+  { id: "words_100", icon: "💯", label: "100 từ đã học", check: (s) => s.totalStarted >= 100 },
+  { id: "words_250", icon: "🏆", label: "250 từ đã học", check: (s) => s.totalStarted >= 250 },
+  { id: "words_500", icon: "👑", label: "500 từ đã học", check: (s) => s.totalStarted >= 500 },
+  { id: "streak_3", icon: "🔥", label: "Streak 3 ngày", check: (s) => s.streak >= 3 },
+  { id: "streak_7", icon: "🔥", label: "Streak 7 ngày", check: (s) => s.streak >= 7 },
+  { id: "streak_30", icon: "🔥", label: "Streak 30 ngày", check: (s) => s.streak >= 30 },
+  { id: "streak_100", icon: "🔥", label: "Streak 100 ngày", check: (s) => s.streak >= 100 },
+  { id: "quiz_perfect", icon: "🎯", label: "Điểm tuyệt đối 1 bài kiểm tra", check: (s) => s.hasPerfectQuiz },
+  { id: "quiz_10", icon: "📝", label: "Hoàn thành 10 bài kiểm tra", check: (s) => s.quizCount >= 10 },
+];
+
+function computeGlobalStats(progress) {
+  return {
+    totalStarted: Object.keys(progress.cards).length,
+    streak: computeStreak(progress),
+    hasPerfectQuiz: (progress.history || []).some((h) => h.total > 0 && h.score === h.total),
+    quizCount: (progress.history || []).length,
+  };
+}
+
+function checkAchievements() {
+  const progress = loadProgress();
+  const stats = computeGlobalStats(progress);
+  const newlyUnlocked = [];
+
+  ACHIEVEMENTS.forEach((a) => {
+    if (!progress.unlockedAchievements.includes(a.id) && a.check(stats)) {
+      progress.unlockedAchievements.push(a.id);
+      newlyUnlocked.push(a);
+    }
+  });
+
+  if (newlyUnlocked.length > 0) {
+    saveProgress(progress);
+    showAchievementToast(newlyUnlocked);
+  }
+}
+
+function showAchievementToast(achievements) {
+  const container = document.getElementById("achievement-toast-container");
+  if (!container) return;
+
+  achievements.forEach((a, i) => {
+    setTimeout(() => {
+      const toast = document.createElement("div");
+      toast.className = "achievement-toast";
+      toast.innerHTML = `
+        <span class="achievement-toast-icon">${a.icon}</span>
+        <div>
+          <strong>Đạt thành tích mới!</strong>
+          <span>${a.label}</span>
+        </div>
+      `;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add("achievement-toast-out");
+        setTimeout(() => toast.remove(), 400);
+      }, 3200);
+    }, i * 700);
+  });
+}
+
+function renderAchievementsGrid() {
+  const progress = loadProgress();
+  const unlocked = new Set(progress.unlockedAchievements || []);
+  const grid = document.getElementById("achievements-grid");
+  if (!grid) return;
+
+  grid.innerHTML = ACHIEVEMENTS.map(
+    (a) => `
+      <div class="achievement-badge ${unlocked.has(a.id) ? "unlocked" : "locked"}">
+        <span class="achievement-badge-icon">${a.icon}</span>
+        <span class="achievement-badge-label">${a.label}</span>
+      </div>
+    `
+  ).join("");
+}
+
 function computeContextStats(context, progress) {
   const today = todayISO();
   let reviewDue = 0;
@@ -169,9 +262,16 @@ function computeContextStats(context, progress) {
     nextDate,
     brandNew,
     newHeldBack,
-    allStarted: brandNew === 0,
+    startedCount: context.words.length - brandNew,
   };
 }
+
+// So tu da hoc toi thieu de mo khoa "kiem tra tri nho" - can du de
+// tao cau hoi trac nghiem co y nghia, khong bat hoc xong 100% moi cho lam.
+const QUIZ_MIN_WORDS = 4;
+// Moi bai kiem tra chi lay toi da tung nay cau (random) - tranh 1 bai
+// qua dai gay chan, du context co hang tram tu.
+const QUIZ_MAX_QUESTIONS = 20;
 
 // ---------- Helpers ----------
 
@@ -235,18 +335,38 @@ function saveVoiceSettings(settings) {
   localStorage.setItem(VOICE_KEY, JSON.stringify(settings));
 }
 
-function speak(text) {
+function speak(text, opts) {
   if (!("speechSynthesis" in window) || !text) return;
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   const settings = loadVoiceSettings();
+  const baseRate = settings.rate || 0.9;
   utter.lang = "en-US";
-  utter.rate = settings.rate || 0.9;
+  utter.rate = opts && opts.slow ? Math.max(0.4, baseRate * 0.55) : baseRate;
   if (settings.voiceURI) {
     const voice = window.speechSynthesis.getVoices().find((v) => v.voiceURI === settings.voiceURI);
     if (voice) utter.voice = voice;
   }
   window.speechSynthesis.speak(utter);
+}
+
+// Bam lan 1 vao 1 tu -> doc binh thuong. Bam lai NGAY tu do (chua chuyen
+// sang tu khac) -> doc cham lai, giong Google Dich/Duolingo. Bam tiep tuc
+// quay lai binh thuong. Chuyen sang tu khac thi tu dong reset ve binh thuong.
+let toggleSpeakWord = null;
+let toggleSpeakSlow = false;
+
+function speakToggle(text, btn) {
+  toggleSpeakSlow = toggleSpeakWord === text ? !toggleSpeakSlow : false;
+  toggleSpeakWord = text;
+  speak(text, { slow: toggleSpeakSlow });
+
+  if (btn && toggleSpeakSlow) {
+    btn.classList.remove("speak-slow-flash");
+    void btn.offsetWidth; // force reflow de animation co the chay lai lien tiep
+    btn.classList.add("speak-slow-flash");
+    setTimeout(() => btn.classList.remove("speak-slow-flash"), 900);
+  }
 }
 
 function populateVoiceOptions() {
@@ -316,6 +436,8 @@ function renderStatsScreen() {
     return card && card.box >= MAX_BOX;
   }).length;
   document.getElementById("stat-started").textContent = Object.keys(progress.cards).length;
+
+  renderAchievementsGrid();
 
   const list = document.getElementById("stats-history-list");
   list.innerHTML = "";
@@ -397,6 +519,7 @@ document.getElementById("import-file").addEventListener("change", (e) => {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
       alert("Khôi phục thành công!");
       refreshHome();
+      checkAchievements();
     } catch (err) {
       alert("File không hợp lệ, không thể khôi phục.");
     }
@@ -485,7 +608,7 @@ function renderContextCard(container, context, progress, targetOverride) {
 
   const studyLabel =
     stats.due > 0 ? `Ôn hôm nay (${stats.due})` : stats.newHeldBack > 0 ? "Đạt giới hạn hôm nay" : "Đã ôn hết hôm nay";
-  const quizReady = stats.allStarted && stats.total > 0;
+  const quizReady = stats.startedCount >= QUIZ_MIN_WORDS;
 
   const card = document.createElement("div");
   card.className = "level-card";
@@ -502,7 +625,7 @@ function renderContextCard(container, context, progress, targetOverride) {
   }>${studyLabel}</button>
       ${
         quizReady
-          ? `<button class="btn btn-secondary" data-action="quiz" data-type="${context.type}" data-key="${context.key}">Làm bài kiểm tra</button>`
+          ? `<button class="btn btn-secondary" data-action="quiz" data-type="${context.type}" data-key="${context.key}">🧠 Kiểm tra trí nhớ</button>`
           : ""
       }
     </div>
@@ -535,11 +658,17 @@ function renderDailyBanner() {
   const introduced = getNewWordsIntroducedToday(progress);
   const cap = getDailyNewCap(progress);
   let reviewDue = 0;
+  let startedTotal = 0;
   ALL_WORDS.forEach((w) => {
     const card = progress.cards[w.id];
-    if (card && card.nextReview <= today) reviewDue += 1;
+    if (card) {
+      startedTotal += 1;
+      if (card.nextReview <= today) reviewDue += 1;
+    }
   });
   const pct = cap ? Math.min(100, Math.round((introduced / cap) * 100)) : 0;
+  const doneForToday = reviewDue === 0;
+  const canReview = startedTotal >= QUIZ_MIN_WORDS;
 
   document.getElementById("daily-banner").innerHTML = `
     <div class="daily-banner-row">
@@ -547,10 +676,69 @@ function renderDailyBanner() {
       <span>🔁 Cần ôn tập: <strong>${reviewDue}</strong> từ</span>
     </div>
     <div class="level-progress-bar"><div class="level-progress-fill" style="width:${pct}%"></div></div>
+    ${
+      canReview
+        ? `<button id="btn-global-review" class="btn btn-primary daily-review-btn">${
+            doneForToday ? "🎉 Đã xong hôm nay · Ôn tập trí nhớ thêm" : "🧠 Ôn tập trí nhớ"
+          }</button>`
+        : ""
+    }
   `;
 }
 
+document.getElementById("daily-banner").addEventListener("click", (e) => {
+  if (!e.target.closest("#btn-global-review")) return;
+  const progress = loadProgress();
+  const startedWords = ALL_WORDS.filter((w) => progress.cards[w.id]);
+  startQuizForContext({
+    type: "global",
+    key: null,
+    label: "Ôn tập trí nhớ",
+    icon: "🧠",
+    words: startedWords,
+  });
+});
+
+function renderStreakHero() {
+  const progress = loadProgress();
+  const streak = computeStreak(progress);
+  const doneToday = hasActivityToday(progress);
+  const el = document.getElementById("streak-hero");
+  if (!el) return;
+
+  el.classList.remove("streak-hero-active", "streak-hero-warning");
+
+  if (streak === 0) {
+    el.innerHTML = `
+      <span class="streak-hero-icon">🔥</span>
+      <span class="streak-hero-text">
+        <strong>Bắt đầu chuỗi ngày học của bạn!</strong>
+        <span>Ôn tập hôm nay để mở streak đầu tiên.</span>
+      </span>
+    `;
+  } else if (doneToday) {
+    el.classList.add("streak-hero-active");
+    el.innerHTML = `
+      <span class="streak-hero-icon">🔥</span>
+      <span class="streak-hero-text">
+        <strong>${streak} ngày liên tiếp!</strong>
+        <span>Bạn đã ôn tập hôm nay — giữ vững nhé!</span>
+      </span>
+    `;
+  } else {
+    el.classList.add("streak-hero-warning");
+    el.innerHTML = `
+      <span class="streak-hero-icon">🔥</span>
+      <span class="streak-hero-text">
+        <strong>${streak} ngày liên tiếp</strong>
+        <span>Ôn hôm nay để không mất chuỗi!</span>
+      </span>
+    `;
+  }
+}
+
 function refreshHome() {
+  renderStreakHero();
   renderDailyBanner();
   renderLevelCards();
   renderTopicCards();
@@ -685,12 +873,13 @@ function finishRound() {
     `Bạn đã ôn xong ${session.totalWords} từ trong ${session.context.label}. ` +
     `${stats.mastered}/${stats.total} từ của ${quizContext.label} đã thuộc lâu dài.`;
 
-  const quizReady = stats.allStarted && stats.total > 0;
+  const quizReady = stats.startedCount >= QUIZ_MIN_WORDS;
   pendingQuizContext = quizReady ? quizContext : null;
   document.getElementById("btn-start-quiz").classList.toggle("hidden", !quizReady);
 
   showScreen("screen-round-done");
   session = null;
+  checkAchievements();
 }
 
 // ---------- Panel: Flashcard ----------
@@ -710,13 +899,13 @@ document.getElementById("flashcard").addEventListener("click", () => {
 document.getElementById("btn-speak-front").addEventListener("click", (e) => {
   e.stopPropagation();
   if (!session) return;
-  speak(wordById(session.currentPass[session.passIndex]).en);
+  speakToggle(wordById(session.currentPass[session.passIndex]).en, e.currentTarget);
 });
 
 document.getElementById("btn-speak-back").addEventListener("click", (e) => {
   e.stopPropagation();
   if (!session) return;
-  speak(wordById(session.currentPass[session.passIndex]).en);
+  speakToggle(wordById(session.currentPass[session.passIndex]).en, e.currentTarget);
 });
 
 document.getElementById("btn-known").addEventListener("click", markKnown);
@@ -769,9 +958,9 @@ document.getElementById("typing-input").addEventListener("keydown", (e) => {
   }
 });
 
-document.getElementById("btn-speak-typing").addEventListener("click", () => {
+document.getElementById("btn-speak-typing").addEventListener("click", (e) => {
   if (!session) return;
-  speak(wordById(session.currentPass[session.passIndex]).en);
+  speakToggle(wordById(session.currentPass[session.passIndex]).en, e.currentTarget);
 });
 
 // ---------- Panel: Listening ----------
@@ -811,9 +1000,9 @@ function handleListeningAnswer(word, chosenEn, btn) {
   }, 700);
 }
 
-document.getElementById("btn-speak-listening").addEventListener("click", () => {
+document.getElementById("btn-speak-listening").addEventListener("click", (e) => {
   if (!session) return;
-  speak(wordById(session.currentPass[session.passIndex]).en);
+  speakToggle(wordById(session.currentPass[session.passIndex]).en, e.currentTarget);
 });
 
 // ---------- Back buttons (study / round-done) ----------
@@ -971,9 +1160,11 @@ document.getElementById("btn-back-from-matching").addEventListener("click", () =
 let quizSession = null;
 
 function startQuizForContext(context) {
+  const progress = loadProgress();
+  const startedWords = context.words.filter((w) => progress.cards[w.id]);
   quizSession = {
     context,
-    questions: shuffle(context.words),
+    questions: shuffle(startedWords).slice(0, QUIZ_MAX_QUESTIONS),
     index: 0,
     score: 0,
     wrong: [],
@@ -1060,6 +1251,7 @@ function finishQuiz() {
 
   document.getElementById("btn-review-wrong").classList.toggle("hidden", wrong.length === 0);
   showScreen("screen-quiz-result");
+  checkAchievements();
 }
 
 document.getElementById("btn-back-from-quiz").addEventListener("click", () => {
@@ -1069,9 +1261,9 @@ document.getElementById("btn-back-from-quiz").addEventListener("click", () => {
   showScreen("screen-levels");
 });
 
-document.getElementById("btn-speak-quiz").addEventListener("click", () => {
+document.getElementById("btn-speak-quiz").addEventListener("click", (e) => {
   if (!quizSession) return;
-  speak(quizSession.questions[quizSession.index].en);
+  speakToggle(quizSession.questions[quizSession.index].en, e.currentTarget);
 });
 
 document.getElementById("btn-review-wrong").addEventListener("click", () => {
@@ -1105,6 +1297,247 @@ document.getElementById("btn-quiz-result-back").addEventListener("click", () => 
   showScreen("screen-levels");
 });
 
+// ============================================================
+// DANG NHAP / DANG KY + DONG BO TIEN TRINH LEN SUPABASE
+// (chi hoat dong khi da dien SUPABASE_URL / SUPABASE_ANON_KEY that
+// vao supabase-config.js - neu khong, app chi dung localStorage
+// nhu binh thuong, khong co gi thay doi.)
+// ============================================================
+
+const PROGRESS_TABLE = "user_progress";
+
+const supabaseClient =
+  typeof SUPABASE_URL !== "undefined" &&
+  typeof supabase !== "undefined" &&
+  SUPABASE_URL &&
+  !SUPABASE_URL.startsWith("YOUR_")
+    ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+let currentUser = null;
+let cloudSyncTimer = null;
+let authMode = "login";
+
+function updateSyncStatus(text) {
+  const el = document.getElementById("auth-sync-status");
+  if (el) el.textContent = text;
+}
+
+async function pullCloudProgress() {
+  const { data, error } = await supabaseClient
+    .from(PROGRESS_TABLE)
+    .select("data")
+    .eq("user_id", currentUser.id)
+    .maybeSingle();
+
+  if (error) {
+    console.warn("Không tải được tiến trình từ cloud", error);
+    return;
+  }
+
+  if (data && data.data) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data.data));
+    updateSyncStatus("Đã đồng bộ lúc " + new Date().toLocaleTimeString("vi-VN"));
+    checkAchievements();
+  } else {
+    await pushCloudProgress();
+  }
+}
+
+async function pushCloudProgress() {
+  if (!supabaseClient || !currentUser) return;
+  const progress = loadProgress();
+  const { error } = await supabaseClient
+    .from(PROGRESS_TABLE)
+    .upsert({ user_id: currentUser.id, data: progress, updated_at: new Date().toISOString() });
+
+  if (error) {
+    console.warn("Không đồng bộ được lên cloud", error);
+    updateSyncStatus("Đồng bộ thất bại, sẽ thử lại.");
+  } else {
+    updateSyncStatus("Đã đồng bộ lúc " + new Date().toLocaleTimeString("vi-VN"));
+  }
+}
+
+function scheduleCloudSync() {
+  if (!supabaseClient || !currentUser) return;
+  updateSyncStatus("Đang đồng bộ…");
+  if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(pushCloudProgress, 1500);
+}
+
+function renderAuthScreen() {
+  const notConfigured = document.getElementById("auth-not-configured");
+  const loggedOut = document.getElementById("auth-logged-out");
+  const loggedIn = document.getElementById("auth-logged-in");
+
+  if (!supabaseClient) {
+    notConfigured.classList.remove("hidden");
+    loggedOut.classList.add("hidden");
+    loggedIn.classList.add("hidden");
+    return;
+  }
+  notConfigured.classList.add("hidden");
+
+  if (currentUser) {
+    loggedOut.classList.add("hidden");
+    loggedIn.classList.remove("hidden");
+    document.getElementById("auth-current-email").textContent = currentUser.email;
+  } else {
+    loggedOut.classList.remove("hidden");
+    loggedIn.classList.add("hidden");
+  }
+}
+
+document.getElementById("btn-open-auth").addEventListener("click", () => {
+  renderAuthScreen();
+  showScreen("screen-auth");
+});
+
+document.getElementById("btn-back-from-auth").addEventListener("click", () => {
+  refreshHome();
+  showScreen("screen-levels");
+});
+
+document.querySelectorAll(".auth-tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".auth-tab-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    authMode = btn.dataset.authTab;
+    document.getElementById("auth-submit-btn").textContent = authMode === "login" ? "Đăng nhập" : "Đăng ký";
+    document.getElementById("auth-error").classList.add("hidden");
+    document.getElementById("auth-notice").classList.add("hidden");
+  });
+});
+
+document.getElementById("auth-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!supabaseClient) return;
+
+  const email = document.getElementById("auth-email").value.trim();
+  const password = document.getElementById("auth-password").value;
+  const errorEl = document.getElementById("auth-error");
+  const noticeEl = document.getElementById("auth-notice");
+  errorEl.classList.add("hidden");
+  noticeEl.classList.add("hidden");
+
+  const submitBtn = document.getElementById("auth-submit-btn");
+  submitBtn.disabled = true;
+
+  try {
+    if (authMode === "login") {
+      const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    } else {
+      const { error } = await supabaseClient.auth.signUp({ email, password });
+      if (error) throw error;
+      noticeEl.textContent =
+        "Đăng ký thành công! Nếu dự án bật xác nhận email, hãy kiểm tra hộp thư rồi quay lại đăng nhập.";
+      noticeEl.classList.remove("hidden");
+    }
+  } catch (err) {
+    errorEl.textContent = err.message || "Có lỗi xảy ra, vui lòng thử lại.";
+    errorEl.classList.remove("hidden");
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+document.getElementById("btn-google-login").addEventListener("click", async () => {
+  if (!supabaseClient) return;
+  await supabaseClient.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: window.location.href },
+  });
+});
+
+document.getElementById("btn-logout").addEventListener("click", async () => {
+  if (!supabaseClient) return;
+  await supabaseClient.auth.signOut();
+});
+
+// ============================================================
+// ADMIN DASHBOARD (chi tai khoan co trong bang `admins` tren Supabase
+// moi goi thanh cong get_admin_stats() - xem flashcard.md muc 11.5).
+// Nut admin chi hien khi RPC nay tra ve du lieu that su, khong dua vao
+// bat ky co client-side nao - viec chan truy cap nam o phia database.
+// ============================================================
+
+let isAdmin = false;
+
+async function checkIsAdmin() {
+  if (!supabaseClient || !currentUser) {
+    isAdmin = false;
+    document.getElementById("btn-open-admin").classList.add("hidden");
+    return;
+  }
+  const { data, error } = await supabaseClient.rpc("get_admin_stats");
+  isAdmin = !error && !!data;
+  document.getElementById("btn-open-admin").classList.toggle("hidden", !isAdmin);
+}
+
+function setAdminStat(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = value;
+}
+
+async function renderAdminScreen() {
+  document.getElementById("admin-loading").classList.remove("hidden");
+  document.getElementById("admin-error").classList.add("hidden");
+  document.getElementById("admin-content").classList.add("hidden");
+
+  const { data, error } = await supabaseClient.rpc("get_admin_stats");
+
+  document.getElementById("admin-loading").classList.add("hidden");
+
+  if (error || !data) {
+    document.getElementById("admin-error").textContent =
+      "Không tải được số liệu (bạn có thể không còn quyền admin, hoặc lỗi kết nối).";
+    document.getElementById("admin-error").classList.remove("hidden");
+    return;
+  }
+
+  setAdminStat("admin-total-users", data.total_registered_users);
+  setAdminStat("admin-new-7d", data.new_users_7d);
+  setAdminStat("admin-new-30d", data.new_users_30d);
+  setAdminStat("admin-active-today", data.active_today);
+  setAdminStat("admin-active-7d", data.active_7d);
+  setAdminStat("admin-active-30d", data.active_30d);
+  setAdminStat("admin-avg-words", data.avg_words_started);
+  setAdminStat("admin-max-words", data.max_words_started);
+  setAdminStat("admin-total-quizzes", data.total_quizzes_taken);
+  setAdminStat("admin-avg-score", `${data.avg_quiz_score_pct}%`);
+
+  document.getElementById("admin-content").classList.remove("hidden");
+}
+
+document.getElementById("btn-open-admin").addEventListener("click", () => {
+  showScreen("screen-admin");
+  renderAdminScreen();
+});
+document.getElementById("btn-refresh-admin").addEventListener("click", renderAdminScreen);
+document.getElementById("btn-back-from-admin").addEventListener("click", () => showScreen("screen-levels"));
+
+if (supabaseClient) {
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    currentUser = session ? session.user : null;
+    renderAuthScreen();
+    checkIsAdmin();
+
+    if (currentUser) {
+      pullCloudProgress().then(() => refreshHome());
+      if (event === "SIGNED_IN") {
+        document.getElementById("auth-email").value = "";
+        document.getElementById("auth-password").value = "";
+        showScreen("screen-levels");
+      }
+    } else {
+      refreshHome();
+    }
+  });
+}
+
 // ---------- Init ----------
 refreshHome();
 showScreen("screen-levels");
+checkAchievements();
